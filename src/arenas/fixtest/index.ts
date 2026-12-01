@@ -2,7 +2,7 @@
 // pure code with its own test suite. The agent sees which tests fail and how, may read and search
 // the bugged copy and run the tests with proposed edits, and answers with find-and-replace edits.
 // Grading applies them to a fresh clone and runs the whole suite: the tests are the ground truth.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync, cpSync } from 'node:fs';
 import { join, resolve, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -50,6 +50,16 @@ const fence = (dir: string) => `(version 1)(allow default)(deny network*)
 (deny file-read* (subpath "${process.env.HOME}"))(allow file-read* (subpath "${NODE_HOME}") (subpath "${dir}") (subpath "/private${dir}"))`;
 const bare = (dir: string) => ({ PATH: '/usr/bin:/bin', HOME: dir, TMPDIR: dir, LANG: 'en_US.UTF-8' });
 
+// Whether a sandbox-exec can run here at all: inside another macOS sandbox it is refused
+// (sandbox_apply: Operation not permitted). Probed once per process; null when it can, else the reason.
+let probed: string | null | undefined;
+export function nestedSandboxRefusal(): string | null {
+  if (probed !== undefined) return probed;
+  const r = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true'], { encoding: 'utf8', timeout: 10_000 });
+  probed = r.status === 0 && !r.error ? null : `a nested sandbox-exec is refused here (${(r.stderr || r.error?.message || `exit ${r.status}`).trim()})`;
+  return probed;
+}
+
 // the library's own suite, in node's test runner; a run that goes on too long counts every test failed
 export function runSuite(dir: string, ms = 30_000): Promise<{ failed: string[]; passed: number; total: number; output: string; timedOut: boolean }> {
   return new Promise(ok => {
@@ -69,7 +79,7 @@ export function runSuite(dir: string, ms = 30_000): Promise<{ failed: string[]; 
 
 // how many tests the untouched library has: a run with fewer did not run them all, whatever it says
 let clean: Promise<number> | null = null;
-export const cleanTotal = () => clean ??= (async () => { const dir = mkdtempSync(join(tmpdir(), 'beagle-clean-')); cpSync(LIB, dir, { recursive: true }); try { return await runSuite(dir); } finally { rmSync(dir, { recursive: true, force: true }); } })().then(r => { if (r.failed.length || !r.total) throw new Error(`beaglelib's own suite does not pass: ${r.failed.join(', ')}`); return r.total; });
+export const cleanTotal = () => clean ??= (async () => { const dir = mkdtempSync(join(tmpdir(), 'beagle-clean-')); cpSync(LIB, dir, { recursive: true }); try { return await runSuite(dir); } finally { rmSync(dir, { recursive: true, force: true }); } })().then(r => { if (r.failed.length || !r.total) throw new Error(`beaglelib's own suite does not pass: ${r.failed.join(', ')}${r.output.trim() ? `\n${r.output.trim().slice(-1200)}` : ''}`); return r.total; });
 const whole = async (r: { total: number; passed: number; failed: string[] }) => r.total === await cleanTotal() && r.passed + r.failed.length === r.total;
 
 // the first failure's report, as a person running the tests would read it
