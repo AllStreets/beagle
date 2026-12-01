@@ -61,6 +61,19 @@ test('the race stops at the spend cap and compares genomes only on tasks they al
   for (const t of r.common) assert.equal((db.prepare('select count(*) n from runs where voyage = ? and task = ?').get(v.id, t) as { n: number }).n, 2);
 });
 
+test('the race stops at the voyage cap, with its reason, before the generation cap is reached', async () => {
+  answers(.1);
+  const v = R.startVoyage('geotag', { raceTasks: 10, capGeneration: 100, capVoyage: 0.35, concurrency: 1 });
+  const r = await R.race(v.id, 0, [g('good'), g('bad', 'claude:bad')], { baselines: false });
+  assert.equal(r.complete, false);
+  assert.match(r.reason ?? '', /the voyage reached its \$0\.35 cap/);
+  assert.doesNotMatch(r.reason ?? '', /generation/);
+  const db = store.open();
+  assert.equal((db.prepare('select count(*) n from runs where voyage = ?').get(v.id) as { n: number }).n, 4, 'it stopped as soon as the total passed the cap');
+  assert.equal(r.common.length, 2);
+  for (const t of r.common) assert.equal((db.prepare('select count(*) n from runs where voyage = ? and task = ?').get(v.id, t) as { n: number }).n, 2);
+});
+
 test('a usage limit is waited out and retried, never scored, and a resumed race skips finished runs', async () => {
   let calls = 0, limited = 0;
   M.setDriver(async () => { calls++; if (calls % 4 === 0 && limited < 3) { limited++; throw new M.LimitError('usage limit reached'); } return { text: '{"action":"answer","answer":{"lat":10,"lon":10}}', usd: .01, ms: 2 }; });

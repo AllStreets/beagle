@@ -166,6 +166,22 @@ test('your own item: a local agent answers it free; a Claude agent only with con
   assert.equal(empty.status, 400);
 });
 
+test('a Claude agent is refused with 402 once its voyage has reached the voyage cap', async () => {
+  const v = await (await fetch(`${base}/api/voyages`, { method: 'POST', headers: W, body: JSON.stringify({ arena: 'geotag', raceTasks: 4 }) })).json();
+  const { open } = await import('../src/store.ts');
+  const { add } = await import('../src/ledger.ts');
+  const db = open();
+  db.prepare('update voyages set settings = ? where id = ?').run(JSON.stringify({ ...v.settings, capVoyage: 0.5 }), v.id);
+  const paid = { id: 'capped-paid', name: 'Capped one', model: 'claude:claude-haiku-4-5', instructions: 'Answer.', tools: [], workflow: { shape: 'single' }, memory: { examples: 0 } };
+  db.prepare('insert or replace into genomes (id, voyage, generation, parent_ids, body, reason) values (?, ?, 0, ?, ?, null)').run(paid.id, v.id, '[]', JSON.stringify(paid));
+  const ask = () => fetch(`${base}/api/try`, { method: 'POST', headers: W, body: JSON.stringify({ voyage: v.id, genome: paid.id, allowPaid: true, text: 'Floods hit [place] after a week of rain.', date: '2026-11-01' }) });
+  assert.equal((await ask()).status, 200, 'under the cap it answers');
+  add({ voyage: v.id, generation: 0, kind: 'race', model: paid.model, usd: 0.5, ms: 1 });
+  const refused = await ask();
+  assert.equal(refused.status, 402);
+  assert.match((await refused.json()).error, /spending cap/);
+});
+
 test('a voyage reports what its designer cost, generation by generation', async () => {
   const vs = await (await fetch(`${base}/api/voyages`)).json();
   const v = vs.find((x: any) => x.arena === 'geotag');
