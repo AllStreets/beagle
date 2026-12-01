@@ -102,6 +102,11 @@ test('minor: re-grading a bundle with a task missing reports it, without crashin
   const r = await regrade(file);
   assert.equal(r.mismatches, 1, 'an answer that cannot be checked is not a match');
   assert.equal(r.missing, 1);
+  const { regradeOutcome } = await import('../src/bundle.ts');
+  const outcome = regradeOutcome(r);
+  assert.equal(outcome.ok, false, 'a missing task is a failure outcome');
+  assert.match(outcome.message, /did NOT match/);
+  assert.doesNotMatch(outcome.message, /Every recorded score matched/);
 });
 
 test('a local model that times out is a passing fault, retried, not a crash', () => {
