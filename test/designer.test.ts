@@ -52,3 +52,25 @@ test('the designer sees breeding failures and race scores, never a race or seale
   const L = await import('../src/ledger.ts');
   assert.ok(L.spentOnGeneration(v.id, 1) >= .5);
 });
+
+test('the designer may emit a sub-agent genome, and an invalid one is refused with a reason', async () => {
+  M.setDriver(async (_p, _n, turns) => {
+    const all = turns.map(t => t.content).join('\n');
+    if (all.includes('design the next generation')) {
+      const base = { parents: ['a'], model: 'claude:claude-haiku-4-5', instructions: 'Answer.', tools: [], memory: { examples: 0 } };
+      return { text: JSON.stringify({ children: [
+        { ...base, name: 'Reads then answers', workflow: { shape: 'sub-agents', agents: [{ name: 'Places', prompt: 'Name the places.' }] }, reason: 'split the reading from the answering' },
+        { ...base, name: 'No helpers', workflow: { shape: 'sub-agents' }, reason: 'forgot the agents' },
+      ] }), usd: .1, ms: 1 };
+    }
+    return { text: '{"action":"answer","answer":{"lat":20,"lon":20}}', usd: .01, ms: 2 };
+  });
+  const v = R.startVoyage('geotag', { raceTasks: 6, capGeneration: 100 });
+  await R.race(v.id, 0, [g('a')], { baselines: false });
+  const out = await D.breed(v.id, 0, { children: 2, elites: 1, probe: 1 });
+  assert.deepEqual(out.next.map(x => x.name), ['a', 'Reads then answers']);
+  assert.equal(out.next[1].workflow.shape, 'sub-agents');
+  assert.equal(out.refused.length, 1);
+  assert.equal(out.refused[0].name, 'No helpers');
+  assert.match(out.refused[0].why, /needs agents/);
+});

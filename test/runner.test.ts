@@ -81,6 +81,18 @@ test('plan-then-answer plans before it acts, and the plan is in the trace', asyn
   assert.match(JSON.stringify(r.trace[0].output), /Find Mannheim/);
 });
 
+test('sub-agents each run under their own prompt, and their steps are in the trace', async () => {
+  const seen = scripted(['{"finding":"Mannheim, Germany"}', '{"finding":"a car attack"}', '{"action":"answer","answer":{"lat":49.49,"lon":8.47}}']);
+  const agents = [{ name: 'Places', prompt: 'Name the places.' }, { name: 'Event', prompt: 'Say what happened.' }];
+  const r = await run(genome({ tools: [], workflow: { shape: 'sub-agents', agents } }), task, arena);
+  assert.equal(r.status, 'done');
+  assert.deepEqual(r.answer, { lat: 49.49, lon: 8.47 });
+  assert.match(JSON.stringify(r.trace), /sub-agent \\"Places\\" starts/);
+  assert.equal(r.trace.filter(s => s.kind === 'model').length, 3);
+  assert.match(seen[0][0].content, /Name the places/);
+  assert.match(seen[2].at(-1)!.content, /Places: Mannheim, Germany[\s\S]*Event: a car attack/);
+});
+
 test('worked examples are shown to the model', async () => {
   const seen = scripted(['{"action":"answer","answer":{"lat":1,"lon":1}}']);
   await run(genome({ memory: { examples: 1 } }), task, arena, { examples: [{ input: { text: 'Floods in Haifa.' }, truth: { places: [{ name: 'Haifa', lat: 32.8, lon: 35 }] } }] });
