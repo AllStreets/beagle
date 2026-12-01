@@ -46,6 +46,13 @@ export function buildBundle(voyageId: string): Bundle {
 // Re-score every answer with the arena's grader and summarise one generation (the last, unless
 // named). `mismatches` counts answers whose recorded score differs from the recomputed one.
 // A run whose task is missing from the bundle cannot be checked: it counts as a mismatch and as missing.
+// The outcome a person sees: any mismatch, including an unverifiable (missing) answer, is a failure.
+export function regradeOutcome(r: { generation: number; mismatches: number; missing: number }): { ok: boolean; message: string } {
+  const failed = r.mismatches > 0 || r.missing > 0;
+  const message = `Generation ${r.generation} re-graded from the bundle alone. ${r.missing ? `${r.missing} answers have no task in the bundle and cannot be checked. ` : ''}${failed ? `${Math.max(r.mismatches, r.missing)} recorded scores did NOT match.` : 'Every recorded score matched.'}`;
+  return { ok: !failed, message };
+}
+
 export async function regrade(file: string, generation?: number): Promise<RaceResult & { generation: number; mismatches: number; missing: number }> {
   const b = JSON.parse(readFileSync(file, 'utf8')) as Bundle;
   if (b.format !== 'beagle-bundle-1') throw new Error('not a Beagle bundle');

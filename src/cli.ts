@@ -7,7 +7,7 @@ import { paths } from './paths.ts';
 import { open } from './store.ts';
 import * as ledger from './ledger.ts';
 import { startVoyage, race, getVoyage, finishVoyage, sealedScore, type RaceEvent, type RaceResult } from './race.ts';
-import { exportBundle, regrade } from './bundle.ts';
+import { exportBundle, regrade, regradeOutcome } from './bundle.ts';
 import { getSettings, saveSettings } from './settings.ts';
 import { breed } from './designer.ts';
 import { teach, fossilise } from './fossil.ts';
@@ -81,8 +81,10 @@ const commands: Record<string, () => Promise<void> | void> = {
   export() { console.log(exportBundle(args[0])); },
   async regrade() {
     const r = await regrade(args[0], flag('generation') ? Number(flag('generation')) : undefined);
-    console.log(`Generation ${r.generation} re-graded from the bundle alone. ${r.missing ? `${r.missing} answers have no task in the bundle and cannot be checked. ` : ""}${r.mismatches ? `${r.mismatches} recorded scores did NOT match.` : 'Every recorded score matched.'}`);
+    const outcome = regradeOutcome(r);
+    console.log(outcome.message);
     table(r);
+    if (!outcome.ok) process.exitCode = 1;
   },
   status() {
     const v = getVoyage(args[0]), db = open();
