@@ -17,8 +17,10 @@ import { LimitError } from './models/index.ts';
 import type { Genome } from './genome.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PY = join(ROOT, 'trainer', '.venv', 'bin', 'python'), TRAIN = join(ROOT, 'trainer', 'train.py');
-const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434', EMBED = 'nomic-embed-text';
+const TRAIN = join(ROOT, 'trainer', 'train.py'), EMBED = 'nomic-embed-text';
+// read when used, so a test can point the trainer at a stub and the embedder at a local server
+const pyPath = () => process.env.BEAGLE_TRAINER_PYTHON ?? join(ROOT, 'trainer', '.venv', 'bin', 'python');
+const ollama = () => process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434';
 type P = { lat: number; lon: number };
 
 // Group answers into 1-degree cells; a cell needs `min` answers to stand, and the rest fold into
@@ -49,13 +51,13 @@ export function judgeFossil(o: { predicted: P[]; truth: Truth[]; teacherScores: 
 async function embed(texts: string[]): Promise<number[][]> {
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += 64) {
-    const r = await fetch(`${OLLAMA}/api/embed`, { method: 'POST', body: JSON.stringify({ model: EMBED, input: texts.slice(i, i + 64).map(t => `classification: ${t}`) }) });
+    const r = await fetch(`${ollama()}/api/embed`, { method: 'POST', body: JSON.stringify({ model: EMBED, input: texts.slice(i, i + 64).map(t => `classification: ${t}`) }) });
     if (!r.ok) throw new Error(`embedding failed: ${r.status}`);
     out.push(...((await r.json()) as { embeddings: number[][] }).embeddings);
   }
   return out;
 }
-const py = (args: string[]) => new Promise<string>((ok, fail) => { const p = spawn(PY, [TRAIN, ...args], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; p.stdout.on('data', d => o += d); p.stderr.on('data', d => e += d); p.on('close', c => c === 0 ? ok(o.trim().split('\n').at(-1)!) : fail(new Error(`trainer: ${e.slice(-400)}`))); });
+const py = (args: string[]) => new Promise<string>((ok, fail) => { const p = spawn(pyPath(), [TRAIN, ...args], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; p.stdout.on('data', d => o += d); p.stderr.on('data', d => e += d); p.on('close', c => c === 0 ? ok(o.trim().split('\n').at(-1)!) : fail(new Error(`trainer: ${e.slice(-400)}`))); });
 
 // A fossil kept warm: one Python process per fossil, answering one embedded item per line, so
 // an answer costs the network's time and not Python's start-up.
@@ -63,7 +65,7 @@ const warm = new Map<string, { p: ChildProcessWithoutNullStreams; queue: ((line:
 export function askNetwork(dir: string, nIn: number, nCells: number, x: number[]): Promise<{ top: { cell: number; p: number }[]; ms: number }> {
   let w = warm.get(dir);
   if (!w) {
-    const p = spawn(PY, [TRAIN, 'serve', join(dir, 'fossil.safetensors'), String(nIn), String(nCells)]);
+    const p = spawn(pyPath(), [TRAIN, 'serve', join(dir, 'fossil.safetensors'), String(nIn), String(nCells)]);
     const queue: ((line: string) => void)[] = []; let buf = '', ready!: () => void, failed!: (e: Error) => void;
     const readyP = new Promise<void>((ok, fail) => { ready = ok; failed = fail; });
     let err = ''; p.stderr.on('data', d => err += d);
@@ -115,7 +117,7 @@ export async function teach(voyageId: string, genomeId: string, o: { limit: numb
 // 2 and 3. embed, train, and judge on the race items; the fossil and its report are stored
 export async function fossilise(voyageId: string, genomeId: string, o: { epochs?: number; withBreeding?: boolean; log?: (s: string) => void } = {}) {
   const v = getVoyage(voyageId), db = open(), arena = getArena(v.arena), log = o.log ?? (() => {});
-  if (!existsSync(PY)) throw new Error('the training environment is not set up: see trainer/README');
+  if (!existsSync(pyPath())) throw new Error('the training environment is not set up: see trainer/README');
   const rows = db.prepare(`select t.input, te.answer from teachings te join tasks t on t.id = te.task where te.voyage = ? and te.genome = ?`).all(v.id, genomeId) as { input: string; answer: string }[];
   if (rows.length < 200) throw new Error(`only ${rows.length} taught items; teach at least 200 first`);
   // the teacher's answers; and, if asked, the breeding items with their true places as well
