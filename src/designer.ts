@@ -21,7 +21,7 @@ const SCHEMA = {
     parents: { type: 'array', items: { type: 'string' }, description: 'ids of the one or two agents it comes from' },
     model: { type: 'string' }, instructions: { type: 'string' },
     tools: { type: 'array', items: { type: 'string' } },
-    workflow: { type: 'object', required: ['shape'], properties: { shape: { enum: ['single', 'plan-then-answer', 'self-check', 'vote'] }, n: { type: 'integer' } } },
+    workflow: { type: 'object', required: ['shape'], properties: { shape: { enum: ['single', 'plan-then-answer', 'self-check', 'vote', 'sub-agents'] }, n: { type: 'integer' }, agents: { type: 'array', description: 'for sub-agents only: 1 to 4 named prompts', items: { type: 'object', required: ['name', 'prompt'], properties: { name: { type: 'string' }, prompt: { type: 'string' } } } } } },
     memory: { type: 'object', required: ['examples'], properties: { examples: { type: 'integer' } } },
     reason: { type: 'string', description: 'one or two sentences: what in the evidence led to this change' },
   } } } },
@@ -29,7 +29,7 @@ const SCHEMA = {
 
 const system = (toolNames: string[], local: boolean) => `You design agents for a task, the way a breeder selects and crosses. You are given how the last generation scored and where its best agents went wrong on practice items. Design the next generation.
 Each child changes one or two things from its parent, or crosses two parents, and the reason must point at evidence you were given. Keep a spread: some children cheap and fast (local ollama models), some aimed at the top score. Prefer changes that fix the failures you can see over rewording for its own sake.
-Allowed models: ${local ? '' : 'claude:claude-haiku-4-5, claude:claude-sonnet-5, '}ollama:qwen3:1.7b, ollama:llama3.1:8b, ollama:qwen2.5-coder:7b.${local ? ' Every agent in this voyage must run on this Mac: only these local models.' : ''} Allowed tools: ${toolNames.length ? toolNames.join(', ') : 'none in this arena'}. Workflow shapes: single, plan-then-answer, self-check, vote (with n from 2 to 7). Worked examples: 0 to 8.`;
+Allowed models: ${local ? '' : 'claude:claude-haiku-4-5, claude:claude-sonnet-5, '}ollama:qwen3:1.7b, ollama:llama3.1:8b, ollama:qwen2.5-coder:7b.${local ? ' Every agent in this voyage must run on this Mac: only these local models.' : ''} Allowed tools: ${toolNames.length ? toolNames.join(', ') : 'none in this arena'}. Workflow shapes: single, plan-then-answer, self-check, vote (with n from 2 to 7), sub-agents (with agents: 1 to 4 uniquely named prompts, each consulted before the main agent answers). Worked examples: 0 to 8.`;
 
 // wait out usage limits and passing faults, counting anything paid before a fault; a stop is never waited out
 async function patient<T>(f: () => Promise<T>, paid: (usd: number) => void, signal?: AbortSignal): Promise<T> {

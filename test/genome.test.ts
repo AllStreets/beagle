@@ -21,6 +21,14 @@ test('a valid genome passes as it is', () => {
   assert.deepEqual(validate(ok), ok);
 });
 
+test('a sub-agent genome validates, and a bad one is refused with a reason', () => {
+  const sub = { ...ok, workflow: { shape: 'sub-agents' as const, agents: [{ name: 'Reader', prompt: 'List the places named.' }] } };
+  assert.deepEqual(validate(sub), sub);
+  assert.throws(() => validate({ ...ok, workflow: { shape: 'sub-agents' } }), /needs agents/);
+  assert.throws(() => validate({ ...ok, workflow: { shape: 'sub-agents', agents: [{ name: 'A', prompt: '' }] } }), /empty prompt/);
+  assert.throws(() => validate({ ...ok, workflow: { shape: 'sub-agents', agents: [{ name: 'A', prompt: 'x' }, { name: 'A', prompt: 'y' }] } }), /used twice/);
+});
+
 test('a broken genome is refused, saying what is wrong', () => {
   assert.throws(() => validate({ ...ok, tools: ['search_web'] }), /unknown tool "search_web"/);
   assert.throws(() => validate({ ...ok, workflow: { shape: 'vote' } }), /vote needs n/);

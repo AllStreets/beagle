@@ -77,6 +77,17 @@ async function runInner(g: Genome, task: { id: string; input: unknown }, arena: 
     const all: unknown[] = [];
     for (let i = 0; i < (g.workflow.n ?? 3); i++) all.push(await loop(g, arena, ask(), trace, task, signal));
     const got = all.filter(a => a !== null); answer = got.length ? hooks(arena).merge(got) : null;
+  } else if (shape === 'sub-agents') {
+    // each named sub-agent reads the task under its own prompt; the main agent then answers with their findings
+    const findings: string[] = [];
+    for (const s of g.workflow.agents ?? []) {
+      trace.push({ kind: 'note', input: { subAgent: s.name }, output: `sub-agent "${s.name}" starts`, usd: 0, ms: 0 });
+      const turns: Turn[] = [{ role: 'system', content: `${arena.describe}\n\nYou are the sub-agent "${s.name}". ${s.prompt}\nReply {"finding": "..."} with a short finding for the main agent.` }, { role: 'user', content: arena.show(task.input) }];
+      const r = await complete(g.model, turns, { schema: { type: 'object', required: ['finding'], properties: { finding: { type: 'string' } } }, signal });
+      trace.push({ kind: 'model', input: { subAgent: s.name, prompt: turns[1].content }, output: r.text, usd: r.usd, ms: r.ms });
+      findings.push(`${s.name}: ${(r.json as { finding?: string } | undefined)?.finding ?? r.text}`);
+    }
+    answer = await loop(g, arena, [sys, { role: 'user', content: `${arena.show(task.input)}\n\nFindings from your sub-agents:\n${findings.join('\n')}\nNow answer.` }], trace, task, signal);
   } else if (shape === 'plan-then-answer') {
     const turns = ask(); turns[1] = { role: 'user', content: `${turns[1].content}\n\nFirst, before acting, reply {"plan": "..."} with a short plan.` };
     const r = await complete(g.model, turns, { schema: { type: 'object', required: ['plan'], properties: { plan: { type: 'string' } } }, signal });
