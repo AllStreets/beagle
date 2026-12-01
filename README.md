@@ -9,7 +9,7 @@
 <img alt="fossils" src="https://img.shields.io/badge/fossils-trained_on_this_Mac_with_MLX-8f2a1c?style=for-the-badge&labelColor=14110d"/>
 <br/>
 <img alt="proof" src="https://img.shields.io/badge/every_score-re--gradable_with_no_model_calls-b08a4a?style=for-the-badge&labelColor=14110d"/>
-<img alt="tests" src="https://img.shields.io/badge/tests-79_engine_%C2%B7_33_in_the_browser-8f2a1c?style=for-the-badge&labelColor=14110d"/>
+<img alt="tests" src="https://img.shields.io/badge/tests-128_engine_%C2%B7_38_in_the_browser-8f2a1c?style=for-the-badge&labelColor=14110d"/>
 <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-b08a4a?style=for-the-badge&labelColor=14110d"/></a>
 <br/>
 <img alt="engine" src="https://img.shields.io/badge/engine-TypeScript_%C2%B7_Node_22_%C2%B7_node%3Asqlite-7d7262?style=flat-square&labelColor=14110d"/>
@@ -108,7 +108,7 @@ The home screen is the model. Point at a room, or its label, and the camera goes
 
 <img src="docs/media/log.jpg" alt="The log: a printed logbook page; a red wax seal pressed with the sealed test's fingerprint, both fingerprints written out and agreeing; below, a tally of every answer re-graded in the browser, all agreeing with the record" />
 
-Every number on every screen comes from the local API. A browser test checks 33 things against it, including running every tool above. Plain view explains every number in words; lab view adds cost, time, ranks and raw answers. Every term of art has its meaning a hover away.
+Every number on every screen comes from the local API. A browser test checks 38 things against it, including running every tool above. Plain view explains every number in words; lab view adds cost, time, ranks and raw answers. Every term of art has its meaning a hover away.
 
 <img src="docs/media/fossils.jpg" alt="The fossil locker at night: asked about a snowstorm closing a mountain pass, the fossil is only 11% sure and its first choice lands far from its teacher's answer in the Alps; the fossil answers in 2.2 ms, its teacher in 2.6 s" />
 
@@ -168,7 +168,7 @@ Another program can import the engine by name (`beagle/race`, `beagle/designer`,
 
 ```sh
 npm test                  # engine tests: arenas, runner, races, caps, locks, designer, fossils, API
-npx tsx tools/ui-test.ts  # 33 checks of the ship and its rooms against the live API
+npx tsx tools/ui-test.ts  # 38 checks of the ship and its rooms against the live API
 ```
 
 ## Data
