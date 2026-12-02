@@ -6,6 +6,24 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LIB, nestedSandboxRefusal, runSuite, gradeFix, fixtest, plant, cleanTotal, type Mutant } from '../src/arenas/fixtest/index.ts';
 
+import { splitByFunction, SHARES } from '../src/arenas/fixtest/split.ts';
+
+// small fixture: 40 functions with 1 to 4 bugs each; one key per bug, as the build passes them
+const fixtureKeys = Array.from({ length: 40 }, (_, i) => Array.from({ length: (i % 4) + 1 }, () => `src/f${i % 5}.ts:fn${i}`)).flat() as string[];
+
+test('no function key spans two splits', () => {
+  const split = splitByFunction(fixtureKeys);
+  assert.equal(split.size, new Set(fixtureKeys).size);
+  for (const k of new Set(fixtureKeys)) assert.ok(split.has(k) && Object.hasOwn(SHARES, split.get(k)!));
+  assert.deepEqual(splitByFunction([...fixtureKeys].reverse()), split);   // same answer whatever the input order
+});
+
+test('split shares land within tolerance of 55/25/20', () => {
+  const split = splitByFunction(fixtureKeys), counts: Record<string, number> = { breeding: 0, race: 0, sealed: 0 };
+  for (const k of fixtureKeys) counts[split.get(k)!]++;
+  for (const s of Object.keys(SHARES)) assert.ok(Math.abs(counts[s] / fixtureKeys.length - SHARES[s]) <= 0.05, `${s}: ${counts[s]}/${fixtureKeys.length}`);
+});
+
 // these run code under sandbox-exec, which a sandbox around the suite refuses to nest
 const fenced = { skip: nestedSandboxRefusal() ?? false };
 
