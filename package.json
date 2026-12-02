@@ -24,7 +24,8 @@
   },
   "scripts": {
     "test": "node --no-warnings --import tsx --test 'test/**/*.test.ts'",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc --noEmit -p . && tsc --noEmit -p app && vite build app"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",

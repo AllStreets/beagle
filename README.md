@@ -168,6 +168,7 @@ Another program can import the engine by name (`beagle/race`, `beagle/designer`,
 
 ```sh
 npm test                  # engine tests: arenas, runner, races, caps, locks, designer, fossils, API
+npm run build             # type-checks the engine and app, then builds the app to app/dist
 npx tsx tools/ui-test.ts  # 38 checks of the ship and its rooms against the live API
 ```
 
