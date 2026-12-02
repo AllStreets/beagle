@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { open } from '../src/store.ts';
+import { splitByFunction } from '../src/arenas/fixtest/split.ts';
 import { LIB, plant, runSuite, firstFailure, type Mutant } from '../src/arenas/fixtest/index.ts';
 
 const OPS: [RegExp, string][] = [
@@ -35,18 +36,12 @@ const kept: { m: typeof cands[0]; failing: string[]; output: string }[] = [];
 let done = 0;
 const work = async () => { while (cands.length) { const m = cands.shift()!; const dir = plant(m); try { const r = await runSuite(dir, 15_000); if (!r.timedOut && r.failed.length >= 1 && r.failed.length <= 8) kept.push({ m, failing: r.failed, output: firstFailure(r.output) }); } finally { rmSync(dir, { recursive: true, force: true }); } if (++done % 50 === 0) console.log(`  ${done} tried, ${kept.length} kept`); } };
 await Promise.all(Array.from({ length: 8 }, work));
-const bucket = (s: string) => createHash('sha1').update(s).digest().readUInt32BE(0) % 100;
 const db = open(), put = db.prepare('insert or replace into tasks (id, arena, split, input, truth, meta) values (?, ?, ?, ?, ?, ?)'), counts: Record<string, number> = {};
 db.exec('begin'); db.prepare(`delete from tasks where arena = 'fixtest'`).run();
 const rows: string[] = [];
 // whole functions are dealt out, in an order fixed by their hash, each to the split furthest below
 // its share (55% to learn from, 25% to race, 20% sealed), so the splits come out near those shares
-const byFn = new Map<string, number>(); for (const k of kept) byFn.set(`${k.m.file}:${k.m.function}`, (byFn.get(`${k.m.file}:${k.m.function}`) ?? 0) + 1);
-const share: Record<string, number> = { breeding: .55, race: .25, sealed: .2 }, have: Record<string, number> = { breeding: 0, race: 0, sealed: 0 }, splitOfFn = new Map<string, string>();
-for (const [fn, n] of [...byFn.entries()].sort((a, b) => b[1] - a[1] || bucket(a[0]) - bucket(b[0]))) {
-  const s = Object.keys(share).sort((a, b) => (have[a] - share[a] * kept.length) - (have[b] - share[b] * kept.length))[0];
-  splitOfFn.set(fn, s); have[s] += n;
-}
+const splitOfFn = splitByFunction(kept.map(k => `${k.m.file}:${k.m.function}`));
 for (const { m, failing, output } of kept.sort((a, b) => `${a.m.file}${a.m.line}${a.m.mutated}`.localeCompare(`${b.m.file}${b.m.line}${b.m.mutated}`))) {
   const split = splitOfFn.get(`${m.file}:${m.function}`)!;
   const id = `fixtest:${createHash('sha1').update(`${m.file}:${m.line}:${m.mutated}`).digest('hex').slice(0, 10)}`;
