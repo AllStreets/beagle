@@ -9,7 +9,7 @@
 <img alt="fossils" src="https://img.shields.io/badge/fossils-trained_on_this_Mac_with_MLX-8f2a1c?style=for-the-badge&labelColor=14110d"/>
 <br/>
 <img alt="proof" src="https://img.shields.io/badge/every_score-re--gradable_with_no_model_calls-b08a4a?style=for-the-badge&labelColor=14110d"/>
-<img alt="tests" src="https://img.shields.io/badge/tests-135_engine_%C2%B7_38_in_the_browser-8f2a1c?style=for-the-badge&labelColor=14110d"/>
+<img alt="tests" src="https://img.shields.io/badge/tests-128_engine_%C2%B7_38_in_the_browser-8f2a1c?style=for-the-badge&labelColor=14110d"/>
 <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-b08a4a?style=for-the-badge&labelColor=14110d"/></a>
 <br/>
 <img alt="engine" src="https://img.shields.io/badge/engine-TypeScript_%C2%B7_Node_22_%C2%B7_node%3Asqlite-7d7262?style=flat-square&labelColor=14110d"/>
@@ -171,8 +171,6 @@ npm test                  # engine tests: arenas, runner, races, caps, locks, de
 npm run build             # type-checks the engine and app, then builds the app to app/dist
 npx tsx tools/ui-test.ts  # 38 checks of the ship and its rooms against the live API
 ```
-
-`npm test` currently reports 135 engine tests. Up to 9 may skip, depending on the machine: 8 fix-test sandbox tests skip where `sandbox-exec` is unavailable or refused, and 1 skips without an MLX environment. On a machine where nothing skips, all 135 run; with the 9 skipped, 126 pass.
 
 ## Data
 
