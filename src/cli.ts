@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { paths } from './paths.ts';
 import { open } from './store.ts';
 import * as ledger from './ledger.ts';
-import { startVoyage, race, getVoyage, finishVoyage, sealedScore, type RaceEvent, type RaceResult } from './race.ts';
+import { startVoyage, race, getVoyage, finishVoyage, sealedScore, compareToParents, comparisonLines, type RaceEvent, type RaceResult } from './race.ts';
 import { exportBundle, regrade, regradeOutcome } from './bundle.ts';
 import { getSettings, saveSettings } from './settings.ts';
 import { breed } from './designer.ts';
@@ -19,8 +19,10 @@ const [cmd, ...args] = process.argv.slice(2);
 await loadCustomArenas();
 const flag = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };
 
+const genomeNames = () => new Map((open().prepare('select id, body from genomes').all() as { id: string; body: string }[]).map(g => [g.id, (JSON.parse(g.body) as Genome).name]));
+
 function table(r: RaceResult) {
-  const names = new Map((open().prepare('select id, body from genomes').all() as { id: string; body: string }[]).map(g => [g.id, (JSON.parse(g.body) as Genome).name]));
+  const names = genomeNames();
   console.log(`\n${r.complete ? 'Complete' : `Incomplete: ${r.reason}`}. ${r.common.length} tasks every entrant finished.\n`);
   console.log('  score  95% interval    cost     time  front  answered  entrant');
   for (const s of r.scores) console.log(`  ${(s.mean * 100).toFixed(1).padStart(5)}  ${(s.lo * 100).toFixed(1).padStart(5)} to ${(s.hi * 100).toFixed(1).padEnd(5)}  $${s.usd.toFixed(3).padStart(6)}  ${(s.ms / 1000).toFixed(1).padStart(5)}s  ${String(s.pareto).padStart(5)}  ${String(s.tasks - s.noAnswer).padStart(4)}/${s.tasks}  ${names.get(s.genome) ?? s.genome}`);
@@ -59,6 +61,10 @@ const commands: Record<string, () => Promise<void> | void> = {
       for (const g of b.next.slice(2)) console.log(`  + ${g.name} (from ${b.parents[g.id].join(', ')}): ${b.reasons[g.id]}`);
       const r = await race(v.id, last + 1, b.next, { onEvent: progress });
       table(r);
+      // the kept elites are their own parent, so they are not children to compare
+      const children = b.next.map(g => ({ child: g.id, parents: b.parents[g.id].filter(p => p !== g.id) })).filter(c => c.parents.length);
+      const names = genomeNames();
+      for (const line of comparisonLines(children, compareToParents(v.id, last + 1), id => names.get(id) ?? id)) console.log(line);
       if (!r.complete) break;
     }
   },

@@ -181,6 +181,18 @@ export function compareToParents(voyageId: string, generation: number): Comparis
   return out;
 }
 
+// The comparisons as printed under a generation's table, in the same points out of 100: a line for
+// each child and parent, and the word "better" only where the whole interval is above zero.
+export function comparisonLines(children: { child: string; parents: string[] }[], comparisons: Comparison[], name: (id: string) => string): string[] {
+  const points = (x: number) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
+  const rows = children.flatMap(c => c.parents.map(p => {
+    const x = comparisons.find(m => m.child === c.child && m.parent === p), who = `${name(c.child)}, against ${name(p)}`;
+    if (!x) return `  ${'no task both finished'.padEnd(40)}  ${who}`;
+    return `  ${points(x.diff).padStart(6)}  ${points(x.lo).padStart(6)} to ${points(x.hi).padEnd(6)}  ${String(x.tasks).padStart(5)}  ${(x.lo > 0 ? 'better' : '').padEnd(7)}  ${who}`;
+  }));
+  return ['\nEach child against its parent, on the tasks both finished:\n', '  change  95% interval      tasks  verdict  child, against parent', ...rows];
+}
+
 // The sealed split raced outside any voyage, for a program that holds its own sealed claims (a
 // graduate against its base). Every call records its runs under a voyage of its own, sealed-<n>,
 // so a second call scores afresh; those voyages never race anything else and are not listed.

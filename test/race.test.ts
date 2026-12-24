@@ -189,3 +189,31 @@ test('a control keeps what the model replied, so a missing answer can be checked
   assert.equal(r.answer, null);
   assert.match(r.note, /I cannot tell/);
 });
+
+test('evolve prints each child against its parent, and says better only when the interval is above zero', async () => {
+  // the designer's three children; "good" answers exactly and "bad" 3,000 km away
+  const child = (name: string, model: string, parent: string) => ({ name, parents: [parent], model, instructions: 'Answer.', tools: [], workflow: { shape: 'single' }, memory: { examples: 0 }, reason: 'from the evidence' });
+  M.setDriver(async (_p, name, turns) => {
+    if (turns.some(t => t.content.includes('design the next generation'))) return { text: '', json: { children: [child('sharper', 'claude:good', 'bad'), child('same', 'claude:good', 'good'), child('blunter', 'claude:bad', 'good')] }, usd: 0, ms: 1 };
+    return { text: `{"action":"answer","answer":{"lat":${name === 'bad' ? -17 : 10},"lon":10}}`, usd: 0, ms: 1 };
+  });
+  const v = R.startVoyage('geotag', { raceTasks: 10, capGeneration: 100 });
+  await R.race(v.id, 0, [g('good'), g('bad', 'claude:bad')], { baselines: false });
+  const printed: string[] = [], log = console.log, argv = process.argv;
+  console.log = (...a: unknown[]) => { printed.push(a.join(' ')); };
+  process.argv = [argv[0], 'cli.ts', 'evolve', v.id];
+  try { await import('../src/cli.ts'); }
+  finally { console.log = log; process.argv = argv; }
+  if (process.env.SHOW) log(printed.join('\n'));
+  const line = (child: string) => printed.find(l => l.endsWith(`  ${child}`)) ?? '';
+  assert.match(line('sharper, against bad'), /^ +\+100\.0 +\+100\.0 to \+100\.0 +10 +better /);
+  assert.match(line('same, against good'), /^ +0\.0 +0\.0 to 0\.0 +10 +same,/);
+  assert.match(line('blunter, against good'), /^ +-100\.0 +-100\.0 to -100\.0 +10 +blunter,/);
+  assert.equal(printed.filter(l => /\bbetter\b/.test(l)).length, 1);
+});
+
+test('a child with no task in common with its parent is still listed, with no verdict', () => {
+  const lines = R.comparisonLines([{ child: 'c', parents: ['p'] }], [], id => id);
+  assert.match(lines.at(-1)!, /no task both finished +c, against p$/);
+  assert.doesNotMatch(lines.join('\n'), /\bbetter\b/);
+});
