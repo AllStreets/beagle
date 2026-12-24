@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LIB, nestedSandboxRefusal, runSuite, gradeFix, fixtest, plant, cleanTotal, type Mutant } from '../src/arenas/fixtest/index.ts';
+import { LIB, nestedSandboxRefusal, runSuite, gradeFix, fixtest, plant, cleanTotal, sandboxed, setLaunch, type Mutant } from '../src/arenas/fixtest/index.ts';
 
 import { splitByFunction, SHARES } from '../src/arenas/fixtest/split.ts';
 
@@ -24,8 +24,21 @@ test('split shares land within tolerance of 55/25/20', () => {
   for (const s of Object.keys(SHARES)) assert.ok(Math.abs(counts[s] / fixtureKeys.length - SHARES[s]) <= 0.05, `${s}: ${counts[s]}/${fixtureKeys.length}`);
 });
 
-// these run code under sandbox-exec, which a sandbox around the suite refuses to nest
-const fenced = { skip: nestedSandboxRefusal() ?? false };
+// A sandbox around the suite refuses to nest sandbox-exec (and only macOS has one). There the grading
+// tests run the library unfenced: safe only because every edit they apply is written in this file.
+const refused = nestedSandboxRefusal();
+if (refused) setLaunch((_dir, nodeArgs) => [process.execPath, nodeArgs]);
+// only the tests of the fence itself need the real sandbox
+const fenced = { skip: refused ?? false };
+
+test('production runs an agent\'s code under sandbox-exec, with no writes outside its copy and no network', () => {
+  const [command, args] = sandboxed('/x/copy', ['--test']);
+  assert.equal(command, '/usr/bin/sandbox-exec');
+  assert.equal(args[0], '-p');
+  assert.match(args[1], /\(deny network\*\)/);
+  assert.match(args[1], /\(deny file-write\*\)\(allow file-write\* \(subpath "\/x\/copy"\)/);
+  assert.deepEqual(args.slice(2), [process.execPath, '--test']);
+});
 
 const line = readFileSync(join(LIB, 'src/stats.ts'), 'utf8').split('\n').findIndex(l => l.startsWith('export const mean'));
 const original = readFileSync(join(LIB, 'src/stats.ts'), 'utf8').split('\n')[line];
@@ -34,19 +47,19 @@ const truth = { ...bug, function: 'mean', failing: ['mean of nothing is 0'] };
 const fix = { edits: [{ file: 'src/stats.ts', find: 'xs.length : 1;', replace: 'xs.length : 0;' }] };
 const ctx = { task: { id: 'fixtest:t', input: { mutant: bug, failing: truth.failing, output: '' } } };
 
-test('the untouched library passes every one of its tests', fenced, async () => {
-  const total = await cleanTotal();   // run in a clean copy, inside the same fence as any agent's code
+test('the untouched library passes every one of its tests', async () => {
+  const total = await cleanTotal();   // run in a clean copy, started the same way as any agent's code
   assert.ok(total >= 100, `${total} tests`);
 });
 
-test('a planted bug fails exactly the tests it should', fenced, async () => {
+test('a planted bug fails exactly the tests it should', async () => {
   const dir = plant(bug);
   const r = await runSuite(dir);
   assert.deepEqual(r.failed, ['mean of nothing is 0']);
   assert.ok(!readFileSync(join(LIB, 'src/stats.ts'), 'utf8').includes(bug.mutated), 'the library itself is never changed');
 });
 
-test('the right fix scores 1, and no fix scores 0', fenced, async () => {
+test('the right fix scores 1, and no fix scores 0', async () => {
   assert.equal(await gradeFix(fix, truth), 1);
   assert.equal(await gradeFix({ edits: [] }, truth), 0);
 });
@@ -58,12 +71,12 @@ test('touching a test file, leaving the library, or an ambiguous find scores 0',
   assert.equal(await gradeFix(null, truth), 0);
 });
 
-test('a fix that mends the bug but breaks another test scores 0', fenced, async () => {
+test('a fix that mends the bug but breaks another test scores 0', async () => {
   const breaks = { edits: [...fix.edits, { file: 'src/text.ts', find: "x < 1 ? 3 : 2", replace: 'x < 1 ? 4 : 2' }] };
   assert.equal(await gradeFix(breaks, truth), 0);
 });
 
-test('the tools read the planted copy and run the tests with proposed edits', fenced, async () => {
+test('the tools read the planted copy and run the tests with proposed edits', async () => {
   const t = (n: string) => fixtest.tools.find(x => x.name === n)!;
   const files = await t('list_files').run({}, ctx) as { files: { file: string }[] };
   assert.ok(files.files.some(f => f.file === 'src/stats.ts') && files.files.some(f => f.file === 'test/stats.test.ts'));
@@ -82,14 +95,14 @@ test('the tools read the planted copy and run the tests with proposed edits', fe
   assert.match(refused.error ?? '', /tests/);
 });
 
-test('a bug that loops forever is stopped, and every test counts as failed', fenced, async () => {
+test('a bug that loops forever is stopped, and every test counts as failed', async () => {
   const loopLine = readFileSync(join(LIB, 'src/stats.ts'), 'utf8').split('\n').findIndex(l => l.includes('left = left.filter'));
   const o = readFileSync(join(LIB, 'src/stats.ts'), 'utf8').split('\n')[loopLine];
   const r = await runSuite(plant({ file: 'src/stats.ts', line: loopLine + 1, original: o, mutated: o.replace('left = left.filter(i => !front.includes(i)); r++;', 'r++;') }), 4000);
   assert.equal(r.timedOut, true);
 });
 
-test('review: an edit that stops a test file from running is not a fix', fenced, async () => {
+test('review: an edit that stops a test file from running is not a fix', async () => {
   const syntax = { edits: [...fix.edits, { file: 'src/stats.ts', find: 'export function rng', replace: 'export function rng((' }] };
   assert.equal(await gradeFix(syntax, truth), 0, 'a syntax error empties the suite; that is not a mend');
   const quits = { edits: [...fix.edits, { file: 'src/stats.ts', find: 'export const mean', replace: 'process.exit(0);\nexport const mean' }] };

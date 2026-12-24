@@ -3,9 +3,10 @@
 // the bugged copy and run the tests with proposed edits, and answers with find-and-replace edits.
 // Grading applies them to a fresh clone and runs the whole suite: the tests are the ground truth.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync, cpSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync, cpSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import type { Arena, Control, StarterGenome } from '../types.ts';
 import { genericControls } from '../generic.ts';
@@ -60,10 +61,18 @@ export function nestedSandboxRefusal(): string | null {
   return probed;
 }
 
+// How the suite's node is started: under sandbox-exec, always, in production. Tests of the grading
+// itself may swap in a launcher of their own where no sandbox can run; no unfenced one ships here.
+export type Launch = (dir: string, nodeArgs: string[]) => [command: string, args: string[]];
+export const sandboxed: Launch = (dir, nodeArgs) => ['/usr/bin/sandbox-exec', ['-p', fence(dir), process.execPath, ...nodeArgs]];
+let launch = sandboxed;
+export function setLaunch(l: Launch | null) { launch = l ?? sandboxed; clean = null; }
+
 // the library's own suite, in node's test runner; a run that goes on too long counts every test failed
 export function runSuite(dir: string, ms = 30_000): Promise<{ failed: string[]; passed: number; total: number; output: string; timedOut: boolean }> {
   return new Promise(ok => {
-    const p = spawn('/usr/bin/sandbox-exec', ['-p', fence(dir), process.execPath, '--experimental-strip-types', '--no-warnings', '--test', '--test-reporter=tap', ...files(dir).filter(f => f.startsWith('test/'))], { cwd: dir, detached: true, env: bare(dir) });
+    const [command, args] = launch(dir, ['--experimental-strip-types', '--no-warnings', '--test', '--test-reporter=tap', ...files(dir).filter(f => f.startsWith('test/'))]);
+    const p = spawn(command, args, { cwd: dir, detached: true, env: bare(dir) });
     let out = '', timedOut = false;
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
     const timer = setTimeout(() => { timedOut = true; try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* gone */ } }, ms);
@@ -86,6 +95,13 @@ const whole = async (r: { total: number; passed: number; failed: string[] }) => 
 export function firstFailure(output: string) {
   const i = output.search(/^not ok /m); if (i < 0) return '';
   return output.slice(i).split(/\n(?=ok |not ok )/)[0].split('\n').filter(l => !/^\s+(duration_ms|type|location):/.test(l)).join('\n').slice(0, 1400);
+}
+
+// test output names the copy as a path or a file: URL (spaces encoded), by the folder's given or real
+// name; the agent is shown none of them
+export function hideCopy(text: string, dir: string) {
+  const real = realpathSync(dir);
+  return [pathToFileURL(real).href, pathToFileURL(dir).href, real, dir].reduce((t, at) => t.split(at).join('beaglelib'), text);
 }
 
 export async function gradeFix(answer: unknown, truth: FixTruth): Promise<number> {
@@ -138,8 +154,8 @@ export const fixtest: Arena = {
         const fresh = mkdtempSync(join(tmpdir(), 'beagle-try-'));
         try { cpSync(copyFor(ctx), fresh, { recursive: true, mode: 1 }); const bad = applyEdits(fresh, a?.edits ?? []); if (bad) return { error: bad };
           const r = await runSuite(fresh);
-          if (!await whole(r)) return { failed: [`(only ${r.passed + r.failed.length} of ${await cleanTotal()} tests ran: the suite is broken)`, ...r.failed].slice(0, 10), passed: r.passed, total: r.total, first_failure: firstFailure(r.output).split(fresh).join('beaglelib') || r.output.slice(-1200).split(fresh).join('beaglelib') };
-          return { failed: r.failed.slice(0, 10), passed: r.passed, total: r.total, first_failure: firstFailure(r.output).split(`file://${fresh}`).join('beaglelib').split(fresh).join('beaglelib') };
+          if (!await whole(r)) return { failed: [`(only ${r.passed + r.failed.length} of ${await cleanTotal()} tests ran: the suite is broken)`, ...r.failed].slice(0, 10), passed: r.passed, total: r.total, first_failure: hideCopy(firstFailure(r.output) || r.output.slice(-1200), fresh) };
+          return { failed: r.failed.slice(0, 10), passed: r.passed, total: r.total, first_failure: hideCopy(firstFailure(r.output), fresh) };
         } finally { rmSync(fresh, { recursive: true, force: true }); }
       } },
   ],
