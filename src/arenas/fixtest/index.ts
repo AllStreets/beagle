@@ -49,7 +49,7 @@ const NODE_HOME = resolve(process.execPath, '..', '..');
 const fence = (dir: string) => `(version 1)(allow default)(deny network*)
 (deny file-write*)(allow file-write* (subpath "${dir}") (subpath "/private${dir}") (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr") (regex #"^/dev/tty"))
 (deny file-read* (subpath "${process.env.HOME}"))(allow file-read* (subpath "${NODE_HOME}") (subpath "${dir}") (subpath "/private${dir}"))`;
-const bare = (dir: string) => ({ PATH: '/usr/bin:/bin', HOME: dir, TMPDIR: dir, LANG: 'en_US.UTF-8' });
+export const bare = (dir: string) => ({ PATH: '/usr/bin:/bin', HOME: dir, TMPDIR: dir, LANG: 'en_US.UTF-8' });
 
 // Whether a sandbox-exec can run here at all: inside another macOS sandbox it is refused
 // (sandbox_apply: Operation not permitted). Probed once per process; null when it can, else the reason.
