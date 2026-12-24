@@ -12,6 +12,8 @@ import { getSettings, saveSettings } from './settings.ts';
 import { breed } from './designer.ts';
 import { teach, fossilise } from './fossil.ts';
 import type { Genome } from './genome.ts';
+import { nestedSandboxRefusal } from './arenas/fixtest/index.ts';
+import { checkFence } from './arenas/fixtest/doctor.ts';
 
 const [cmd, ...args] = process.argv.slice(2);
 await loadCustomArenas();
@@ -95,6 +97,14 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (args[0] === 'set') console.log(saveSettings({ [args[1]]: JSON.parse(args[2]) }));
     else console.log(getSettings());
   },
+  // does the sandbox that agents' code runs in hold here? Fails when it cannot be checked, too
+  async doctor() {
+    const refused = nestedSandboxRefusal();
+    if (refused) { process.exitCode = 1; return console.log(`FAIL  the fence could not be checked: ${refused}`); }
+    const checks = await checkFence();
+    for (const c of checks) console.log(`${c.ok ? 'pass' : 'FAIL'}  ${c.name}: ${c.detail}`);
+    if (checks.some(c => !c.ok)) process.exitCode = 1;
+  },
   help() {
     console.log(`beagle <command>
 
@@ -107,7 +117,8 @@ const commands: Record<string, () => Promise<void> | void> = {
   regrade <bundle>            re-score a bundle from its answers alone, no model calls
   finish <voyage>             close a voyage so its sealed test can be scored
   sealed <voyage> <genome...> score genomes on the sealed test
-  settings [set <key> <json>] show or change settings`);
+  settings [set <key> <json>] show or change settings
+  doctor                      check that the sandbox around agents' code holds on this Mac`);
   },
 };
 try { await (commands[cmd ?? 'help'] ?? commands.help)(); }

@@ -113,3 +113,23 @@ test('a local model that times out is a passing fault, retried, not a crash', ()
   const e = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
   assert.equal(R.passing(e), true);
 });
+
+// The fence itself. Where no sandbox can run, the check of it skips, except where it is required: on
+// macOS under GitHub Actions, or with BEAGLE_REQUIRE_FENCE=1, a fence that cannot be checked fails.
+const fenceRequired = process.platform === 'darwin' && (process.env.GITHUB_ACTIONS === 'true' || process.env.BEAGLE_REQUIRE_FENCE === '1');
+
+test('review: the fence denies writing outside, reading the home folder and the network', async t => {
+  const { nestedSandboxRefusal } = await import('../src/arenas/fixtest/index.ts');
+  const refused = nestedSandboxRefusal();
+  if (refused && !fenceRequired) return t.skip(refused);
+  assert.equal(refused, null, 'the fence must be checked here');
+  const { checkFence } = await import('../src/arenas/fixtest/doctor.ts');
+  assert.deepEqual((await checkFence()).filter(c => !c.ok), []);
+});
+
+test('review: the fence check reports a failure when there is no fence', async () => {
+  const { checkFence } = await import('../src/arenas/fixtest/doctor.ts');
+  const checks = await checkFence((_dir, nodeArgs) => [process.execPath, nodeArgs]);
+  for (const name of ['no writing outside its copy', 'no writing to the home folder', 'no reading the home folder', 'no network'])
+    assert.equal(checks.find(c => c.name === name)?.detail, 'not denied (allowed)', name);
+});
